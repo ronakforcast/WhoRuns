@@ -70,7 +70,11 @@ struct PanelView: View {
                 dashboardHeader
                 filterBar
                 Divider()
-                if model.groups.isEmpty && model.lastUpdated == nil {
+                if let scanError = model.scanError {
+                    ScanErrorView(message: scanError) {
+                        Task { await model.rescan() }
+                    }
+                } else if model.groups.isEmpty && model.lastUpdated == nil {
                     loadingState
                 } else if displayedGroups.isEmpty {
                     emptyState
@@ -88,8 +92,8 @@ struct PanelView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: pendingKill)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: showResultBanner)
+        .whoRunsAnimation(reduceMotion: reduceMotion, role: .fast, value: pendingKill)
+        .whoRunsAnimation(reduceMotion: reduceMotion, role: .fast, value: showResultBanner)
         .onAppear {
             model.panelVisible = true
             rebuildDisplayed()
@@ -125,9 +129,9 @@ struct PanelView: View {
             Divider()
             HStack(spacing: 10) {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.red)
+                    .foregroundStyle(DesignTokens.danger)
                 Text(pendingKillTitle)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(DesignTokens.metaFont.weight(.medium))
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
@@ -141,10 +145,10 @@ struct PanelView: View {
                 }
                 .controlSize(.small)
                 .buttonStyle(.borderedProminent)
-                .tint(.red)
+                .tint(DesignTokens.danger)
                 .keyboardShortcut(.defaultAction)
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, DesignTokens.Spacing.md)
             .padding(.vertical, 10)
             .background(.ultraThinMaterial)
         }
@@ -168,9 +172,9 @@ struct PanelView: View {
             Divider()
             HStack(spacing: 10) {
                 Image(systemName: resultIsError ? "xmark.octagon.fill" : "checkmark.circle.fill")
-                    .foregroundStyle(resultIsError ? .orange : .green)
+                    .foregroundStyle(resultIsError ? DesignTokens.warning : DesignTokens.success)
                 Text(resultMessage)
-                    .font(.system(size: 11))
+                    .font(DesignTokens.metaFont)
                     .lineLimit(4)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
@@ -179,7 +183,7 @@ struct PanelView: View {
                 }
                 .controlSize(.small)
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, DesignTokens.Spacing.md)
             .padding(.vertical, 10)
             .background(.ultraThinMaterial)
         }
@@ -303,7 +307,9 @@ struct PanelView: View {
         VStack(spacing: 10) {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("WhoRuns").font(.system(size: 16, weight: .heavy))
+                    Text("WhoRuns")
+                        .font(DesignTokens.titleFont)
+                        .kerning(-0.2)
                     if let updated = model.lastUpdated {
                         Text("updated \(updated, style: .time)")
                             .font(.system(size: 10))
@@ -326,10 +332,10 @@ struct PanelView: View {
                     withAnimation { pendingKill = .bulk(targets) }
                 } label: {
                     Image(systemName: "xmark.bin")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.red.opacity(0.8))
+                        .font(DesignTokens.metaFont.weight(.semibold))
+                        .foregroundStyle(DesignTokens.dangerMuted)
                         .frame(width: 26, height: 26)
-                        .background(Circle().fill(.red.opacity(0.1)))
+                        .background(Circle().fill(DesignTokens.dangerBackground))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
@@ -338,7 +344,7 @@ struct PanelView: View {
                     Task { await model.rescan() }
                 } label: {
                     Label("Refresh", systemImage: "arrow.clockwise")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(DesignTokens.metaFont.weight(.semibold))
                 }
                 .controlSize(.small)
                 .buttonStyle(.bordered)
@@ -347,7 +353,7 @@ struct PanelView: View {
             ramDistribution
             memoryBreakdown
         }
-        .padding(12)
+        .padding(DesignTokens.Spacing.md)
     }
 
     private func statChip(icon: String, value: String, label: String, tint: Color = .accentColor) -> some View {
@@ -360,15 +366,15 @@ struct PanelView: View {
                 Text(label).font(.system(size: 8)).foregroundStyle(.tertiary)
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
+        .padding(.horizontal, DesignTokens.Spacing.sm)
+        .padding(.vertical, DesignTokens.Spacing.xs)
         .background(Capsule().fill(.quinary))
         .help("\(label): \(value)")
     }
 
     /// Segmented bar showing each owner's share of total RAM, with a top-3 legend.
     private var ramDistribution: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
             GeometryReader { geo in
                 HStack(spacing: 1) {
                     ForEach(distEntries) { entry in
@@ -381,17 +387,17 @@ struct PanelView: View {
             .frame(height: 6)
             HStack(spacing: 10) {
                 ForEach(distEntries.filter { !$0.isRest }.prefix(3)) { entry in
-                    HStack(spacing: 4) {
+                    HStack(spacing: DesignTokens.Spacing.xs) {
                         Circle().fill(entry.color).frame(width: 6, height: 6)
                         Text("\(entry.name) \(formatMB(entry.ram))")
-                            .font(.system(size: 9))
+                            .font(DesignTokens.captionFont)
                             .foregroundStyle(.tertiary)
                             .lineLimit(1)
                     }
                 }
                 Spacer()
                 Text("RAM by owner")
-                    .font(.system(size: 9))
+                    .font(DesignTokens.captionFont)
                     .foregroundStyle(.tertiary)
             }
         }
@@ -403,18 +409,18 @@ struct PanelView: View {
         let s = model.stats
         let total = max(s?.totalGB ?? model.totalRAM / 1024, 1)
         let segments: [(name: String, gb: Double, color: Color, help: String)] = [
-            ("Apps", s?.ramAppsGB ?? 0, .accentColor,
+            ("Apps", s?.ramAppsGB ?? 0, DesignTokens.accent,
              "Apps: memory actively used by running apps and their work."),
             ("Wired", s?.ramWiredGB ?? 0, .gray,
              "Wired: locked kernel, drivers and system components. Can't be paged out."),
-            ("Compressed", s?.ramCompressedGB ?? 0, .orange,
+            ("Compressed", s?.ramCompressedGB ?? 0, DesignTokens.warning,
              "Compressed: inactive memory squeezed to avoid swapping."),
-            ("Cached", s?.ramCachedGB ?? 0, .green,
+            ("Cached", s?.ramCachedGB ?? 0, DesignTokens.success,
              "Cached: recently used files macOS keeps in RAM to stay snappy. Released instantly when an app needs it — this is not lost memory."),
             ("Free", s?.ramFreeGB ?? 0, Color.secondary.opacity(0.35),
              "Free: truly unused memory. macOS keeps this small on purpose — unused RAM is wasted RAM.")
         ]
-        return VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
             GeometryReader { geo in
                 HStack(spacing: 1) {
                     ForEach(segments.indices, id: \.self) { i in
@@ -428,10 +434,10 @@ struct PanelView: View {
             .frame(height: 6)
             HStack(spacing: 10) {
                 ForEach(segments.indices, id: \.self) { i in
-                    HStack(spacing: 4) {
+                    HStack(spacing: DesignTokens.Spacing.xs) {
                         Circle().fill(segments[i].color).frame(width: 6, height: 6)
                         Text(segments[i].name + " " + String(format: "%.1f", segments[i].gb))
-                            .font(.system(size: 9))
+                            .font(DesignTokens.captionFont)
                             .foregroundStyle(.tertiary)
                             .lineLimit(1)
                     }
@@ -439,7 +445,7 @@ struct PanelView: View {
                 }
                 Spacer()
                 Text("Memory breakdown · GB")
-                    .font(.system(size: 9))
+                    .font(DesignTokens.captionFont)
                     .foregroundStyle(.tertiary)
             }
         }
@@ -448,7 +454,7 @@ struct PanelView: View {
     // MARK: - Filter bar
 
     private var filterBar: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: DesignTokens.Spacing.sm) {
             HStack(spacing: 5) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 11))
@@ -480,20 +486,20 @@ struct PanelView: View {
             .labelsHidden()
             .frame(width: 88)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, DesignTokens.Spacing.md)
+        .padding(.vertical, DesignTokens.Spacing.sm)
     }
 
     // MARK: - Content
 
     private var contentList: some View {
         ScrollView {
-            LazyVStack(spacing: 12) {
+            LazyVStack(spacing: DesignTokens.Spacing.md) {
                 ForEach(displayedGroups) { group in
                     ownerCard(group)
                 }
             }
-            .padding(12)
+            .padding(DesignTokens.Spacing.md)
         }
     }
 
@@ -501,7 +507,7 @@ struct PanelView: View {
         VStack(spacing: 10) {
             ProgressView()
             Text("Scanning processes…")
-                .font(.system(size: 12))
+                .font(DesignTokens.metaFontPlain)
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -509,23 +515,10 @@ struct PanelView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 28))
-                .foregroundStyle(.quaternary)
-            Text("No processes match").font(.system(size: 13, weight: .semibold))
-            Text("Try a different search or filter.")
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-            Button("Clear filters") {
-                searchText = ""
-                filter = .all
-            }
-            .controlSize(.small)
-            .buttonStyle(.borderedProminent)
+        NoResultsView(query: searchText) {
+            searchText = ""
+            filter = .all
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding()
     }
 
     // MARK: - Owner card
@@ -537,14 +530,13 @@ struct PanelView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(group.name)
-                            .font(.system(size: 13, weight: .bold))
+                            .font(DesignTokens.bodyFont.weight(.bold))
                             .lineLimit(1)
                         signatureBadge(group)
                     }
                     Text("\(group.procs.count) procs · \(formatMB(group.totalRAM)) · \(String(format: "%.1f%%", group.totalCPU)) CPU")
-                        .font(.system(size: 11))
+                        .font(DesignTokens.metaFont)
                         .foregroundStyle(.secondary)
-                        .monospacedDigit()
                 }
                 Spacer(minLength: 8)
                 killAllControl(group)
@@ -560,9 +552,9 @@ struct PanelView: View {
                 .buttonStyle(.borderless)
                 .help("Show processes")
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 8)
-            .padding(.bottom, 8)
+            .padding(.horizontal, DesignTokens.Spacing.md)
+            .padding(.top, DesignTokens.Spacing.sm)
+            .padding(.bottom, DesignTokens.Spacing.sm)
             .contentShape(Rectangle())
             .onTapGesture { toggleExpanded(group) }
 
@@ -574,15 +566,15 @@ struct PanelView: View {
                 }
             }
             .frame(height: 3)
-            .padding(.horizontal, 12)
-            .padding(.bottom, isExpanded(group) ? 0 : 8)
+            .padding(.horizontal, DesignTokens.Spacing.md)
+            .padding(.bottom, isExpanded(group) ? 0 : DesignTokens.Spacing.sm)
 
             if isExpanded(group) {
                 VStack(spacing: 0) {
                     ForEach(Array(group.procs.enumerated()), id: \.element.id) { index, proc in
                         if index > 0 {
                             Divider().opacity(0.4)
-                                .padding(.leading, 12)
+                                .padding(.leading, DesignTokens.Spacing.md)
                         }
                         ProcRowView(proc: proc,
                                     sig: model.status(for: proc)) { target in
@@ -591,20 +583,20 @@ struct PanelView: View {
                         .equatable()
                     }
                 }
-                .padding(.top, 8)
-                .padding(.bottom, 8)
+                .padding(.top, DesignTokens.Spacing.sm)
+                .padding(.bottom, DesignTokens.Spacing.sm)
                 .transition(.opacity)
             }
         }
         .background(RoundedRectangle(cornerRadius: 12).fill(.quinary.opacity(0.55)))
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: expandedOwners)
+        .whoRunsAnimation(reduceMotion: reduceMotion, role: .base, value: expandedOwners)
     }
 
     @ViewBuilder
     private func killAllControl(_ group: OwnerGroup) -> some View {
         if group.name == "Apple" {
             Label("Kill all", systemImage: "xmark.bin")
-                .font(.system(size: 9, weight: .semibold))
+                .font(DesignTokens.captionFontSemibold)
                 .foregroundStyle(.quaternary)
                 .padding(.horizontal, 7)
                 .padding(.vertical, 3)
@@ -615,11 +607,11 @@ struct PanelView: View {
                 withAnimation { pendingKill = .group(group) }
             } label: {
                 Label("Kill all", systemImage: "xmark.bin")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.red.opacity(0.85))
+                    .font(DesignTokens.captionFontSemibold)
+                    .foregroundStyle(DesignTokens.dangerMuted)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
-                    .background(Capsule().fill(.red.opacity(0.1)))
+                    .background(Capsule().fill(DesignTokens.dangerBackground))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
@@ -627,29 +619,22 @@ struct PanelView: View {
         }
     }
 
-    @ViewBuilder
     private func signatureBadge(_ group: OwnerGroup) -> some View {
-        if group.name == "Apple" {
-            EmptyView()
-        } else {
-            let unsigned = group.procs.filter { proc in
-                if case .unsigned = model.status(for: proc) { return true }
-                return false
-            }.count
-            if unsigned > 0 {
-                Label("\(unsigned) unsigned", systemImage: "exclamationmark.shield.fill")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.red)
-            } else if !group.procs.contains(where: isUnchecked) {
-                Label("signed", systemImage: "checkmark.shield.fill")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.green)
-            } else {
-                Label("verifying…", systemImage: "shield.lefthalf.filled")
-                    .font(.system(size: 9))
-                    .foregroundStyle(.tertiary)
+        SignatureBadge(groupBadgeState(group))
+    }
+
+    /// Derives the group badge state from its processes' signature
+    /// statuses: unsigned wins, then verifying, else signed.
+    private func groupBadgeState(_ group: OwnerGroup) -> SignatureState {
+        if group.name == "Apple" { return .appleSystem }
+        let statuses = group.procs.map { model.status(for: $0) }
+        if statuses.contains(.unsigned) { return .unsigned }
+        if !statuses.contains(.checking) {
+            if case .signed(let authority)? = statuses.first {
+                return .signed(authority: authority)
             }
         }
+        return .checking
     }
 
     // MARK: - Helpers
@@ -676,11 +661,6 @@ struct PanelView: View {
         } else {
             expandedOwners.insert(group.name)
         }
-    }
-
-    private func isUnchecked(_ proc: ProcInfo) -> Bool {
-        if case .checking = model.status(for: proc) { return true }
-        return false
     }
 
     // MARK: - Formatting
@@ -739,18 +719,18 @@ private struct ProcRowView: View, Equatable {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: DesignTokens.Spacing.sm) {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
                     Text(proc.name)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(DesignTokens.bodyFont.weight(.medium))
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Text("PID \(proc.id)")
                         .font(.system(size: 9, design: .monospaced))
                         .foregroundStyle(.tertiary)
                     Text(proc.user)
-                        .font(.system(size: 9))
+                        .font(DesignTokens.captionFont)
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
                     Spacer(minLength: 6)
@@ -764,7 +744,7 @@ private struct ProcRowView: View, Equatable {
                         .frame(width: 56, alignment: .trailing)
                 }
                 Text(proc.path)
-                    .font(.system(size: 10, design: .monospaced))
+                    .font(DesignTokens.pathMonoFont)
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -788,48 +768,21 @@ private struct ProcRowView: View, Equatable {
                 .fill(hovered ? Color.primary.opacity(0.06) : Color.clear)
         )
         .onHover { hovered = $0 }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 4)
+        .padding(.horizontal, DesignTokens.Spacing.md)
+        .padding(.vertical, DesignTokens.Spacing.xs)
     }
 
-    @ViewBuilder
     private var signatureLine: some View {
-        switch sig {
-        case .apple:
-            Text("Apple system binary")
-                .font(.system(size: 9))
-                .foregroundStyle(.tertiary)
-        case .checking:
-            Text("verifying signature…")
-                .font(.system(size: 9))
-                .italic()
-                .foregroundStyle(.tertiary)
-        case .signed(let authority):
-            Text("✓ \(prettyAuthority(authority))")
-                .font(.system(size: 9))
-                .foregroundStyle(.green)
-        case .unsigned:
-            Text("⚠ UNSIGNED")
-                .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(.red)
-        }
+        SignatureBadge(signatureState)
     }
 
-    private func prettyAuthority(_ authority: String) -> String {
-        var a = authority
-        for prefix in ["Developer ID Application: ",
-                       "Apple Mac OS Application Signing: ",
-                       "Apple Development: ",
-                       "Apple Application Signing: "] {
-            if a.hasPrefix(prefix) {
-                a = String(a.dropFirst(prefix.count))
-                break
-            }
+    private var signatureState: SignatureState {
+        switch sig {
+        case .apple: return .appleSystem
+        case .checking: return .checking
+        case .signed(let authority): return .signed(authority: authority)
+        case .unsigned: return .unsigned
         }
-        if let range = a.range(of: #"\s*\([A-Z0-9]{10}\)$"#, options: .regularExpression) {
-            a = String(a[..<range.lowerBound])
-        }
-        return a
     }
 
     private func cpuTint(_ cpu: Double) -> Color {

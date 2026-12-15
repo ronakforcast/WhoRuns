@@ -20,6 +20,7 @@ final class AppModel: ObservableObject {
     @Published var totalCPU: Double = 0
     @Published var totalRAM: Double = 0
     @Published var stats: SystemStats?
+    @Published var scanError: String?
 
     private var pending = Set<String>()
     private var stagedSignatures: [String: SigInfo] = [:]
@@ -30,6 +31,9 @@ final class AppModel: ObservableObject {
             ProcScanner.scan()
         }.value
         procs = scanned
+        // ps returning nothing is the only scan-failure signal we have;
+        // show the error state instead of an empty list.
+        scanError = scanned.isEmpty ? "The `ps` process table returned no data." : nil
         totalCPU = scanned.reduce(0) { $0 + $1.cpu }
         totalRAM = scanned.reduce(0) { $0 + $1.rssMB }
         groups = ProcScanner.groupByOwner(scanned)

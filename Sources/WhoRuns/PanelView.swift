@@ -312,12 +312,12 @@ struct PanelView: View {
                 Spacer()
                 statChip(icon: "square.grid.2x2", value: "\(model.procs.count)", label: "processes")
                 statChip(icon: "cpu.fill",
-                         value: String(format: "%.0f%%", model.totalCPU),
-                         label: "CPU",
-                         tint: cpuTint(model.totalCPU))
+                         value: cpuChipValue,
+                         label: cpuChipLabel,
+                         tint: cpuTint(model.stats?.cpuUsed ?? model.totalCPU))
                 statChip(icon: "memorychip.fill",
-                         value: formatGB(model.totalRAM),
-                         label: "RAM",
+                         value: ramChipValue,
+                         label: ramChipLabel,
                          tint: .purple)
                 Button {
                     let targets = model.nonSystemProcs()
@@ -336,14 +336,12 @@ struct PanelView: View {
                 Button {
                     Task { await model.rescan() }
                 } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 12, weight: .semibold))
-                        .frame(width: 26, height: 26)
-                        .background(Circle().fill(.quinary))
-                        .contentShape(Rectangle())
+                    Label("Refresh", systemImage: "arrow.clockwise")
+                        .font(.system(size: 11, weight: .semibold))
                 }
-                .buttonStyle(.borderless)
-                .help("Rescan now")
+                .controlSize(.small)
+                .buttonStyle(.bordered)
+                .help("Refresh process list and system stats")
             }
             ramDistribution
         }
@@ -615,6 +613,26 @@ struct PanelView: View {
     }
 
     // MARK: - Formatting
+
+    private var cpuChipValue: String {
+        if let s = model.stats { return String(format: "%.0f%%", s.cpuUsed) }
+        return String(format: "%.0f%%", model.totalCPU)
+    }
+
+    private var cpuChipLabel: String {
+        if let s = model.stats { return String(format: "CPU · %.0f%% free", 100 - s.cpuUsed) }
+        return "CPU"
+    }
+
+    private var ramChipValue: String {
+        if let s = model.stats { return String(format: "%.1f GB", s.ramUsedGB) }
+        return formatGB(model.totalRAM)
+    }
+
+    private var ramChipLabel: String {
+        if let s = model.stats { return String(format: "RAM · %.1f GB free", s.ramFreeGB) }
+        return "RAM"
+    }
 
     private func formatMB(_ mb: Double) -> String {
         if mb >= 1024 { return String(format: "%.1f GB", mb / 1024) }

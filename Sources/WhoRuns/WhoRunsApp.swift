@@ -19,6 +19,7 @@ final class AppModel: ObservableObject {
     @Published var lastUpdated: Date?
     @Published var totalCPU: Double = 0
     @Published var totalRAM: Double = 0
+    @Published var stats: SystemStats?
 
     private var pending = Set<String>()
     private var stagedSignatures: [String: SigInfo] = [:]
@@ -34,6 +35,14 @@ final class AppModel: ObservableObject {
         groups = ProcScanner.groupByOwner(scanned)
         lastUpdated = Date()
         verifySignatures(for: scanned)
+        // System-wide stats arrive ~1s later (top needs two samples);
+        // the process list above is already published and visible.
+        let stats = await Task.detached(priority: .utility) {
+            SystemStatsReader.read()
+        }.value
+        if let stats {
+            self.stats = stats
+        }
     }
 
     func status(for proc: ProcInfo) -> SigStatus {
@@ -145,7 +154,7 @@ struct WhoRunsApp: App {
     var body: some Scene {
         MenuBarExtra {
             PanelView(model: model)
-                .frame(width: 560, height: 640)
+                .frame(width: 600, height: 640)
         } label: {
             if model.panelVisible {
                 HStack(spacing: 3) {

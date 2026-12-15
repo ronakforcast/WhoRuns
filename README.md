@@ -22,6 +22,7 @@ You need macOS 13 or later. The build is universal, so Apple silicon and Intel b
 
 - Every process grouped by owner, with real app icons
 - A RAM distribution strip that shows who holds your memory
+- System-wide CPU and memory usage: how much is busy and how much is free
 - The code signature for every non-Apple binary, cached on disk so repeat scans are instant
 - Unsigned binaries flagged in red
 - Search, scope filters, and sorting by memory, CPU, or name

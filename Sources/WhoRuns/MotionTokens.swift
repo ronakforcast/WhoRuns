@@ -46,20 +46,29 @@ enum Motion {
     /// Hover feedback — must feel instant.
     static let hover: TimeInterval = 0.12
 
-    // MARK: Easing presets
+    // MARK: Animation presets
 
-    /// Anything entering the screen or responding to input (easeOut decelerates — reads as "arriving").
-    static let enter: Animation = .easeOut(duration: base)
-    /// Small elements entering: banners, inline rows.
-    static let enterFast: Animation = .easeOut(duration: fast)
+    /// Apple-style springs (the "apple-design" skill, after WWDC "Designing
+    /// Fluid Interfaces"): springs animate from the current value, so they
+    /// are interruptible and re-target smoothly mid-flight — fixed-duration
+    /// curves are not. Damping 1.0 = critically damped (calm settle, no
+    /// overshoot); damping 0.8 = the slight life of a sheet arriving.
+    /// Component transitions: expanding a card (calm, no overshoot).
+    static let enter: Animation = .spring(response: 0.3, dampingFraction: 1.0)
+    /// Sheet-like elements: confirm/result bars sliding in (slight life).
+    static let enterFast: Animation = .spring(response: 0.3, dampingFraction: 0.8)
     /// Anything leaving the screen — slightly faster, ease-in accelerates out of view.
     static let exit: Animation = .easeIn(duration: fast)
-    /// Hover and hover-exit feedback.
+    /// Hover and hover-exit feedback — instant, no spring needed.
     static let hoverAnimation: Animation = .easeOut(duration: hover)
 
-    /// The easing preset for a role (ease-out at the role's duration).
+    /// The preset for a role (springs for entries, per the apple-design skill).
     static func animation(for role: Role) -> Animation {
-        .easeOut(duration: role.duration)
+        switch role {
+        case .fast: return enterFast
+        case .base: return enter
+        case .slow: return .spring(response: 0.4, dampingFraction: 1.0)
+        }
     }
 
     /// The duration for a role.
@@ -73,11 +82,10 @@ enum Motion {
 extension View {
     /// Attaches a role-based animation scoped to `value`.
     ///
-    /// When `reduceMotion` is true the animation is `nil`, so the change
-    /// applies instantly: zero motion, full feedback. (An "opacity-only"
-    /// fallback cannot be enforced generically here because spatial
-    /// transitions are declared by the caller with `.transition(...)`; the
-    /// nil-animation snap is the safe, deterministic equivalent.)
+    /// When `reduceMotion` is true the animation becomes a short opacity
+    /// cross-fade (the apple-design skill's reduced-motion guidance: reduce
+    /// to fades, never remove feedback). Callers pair this with
+    /// `.transition(.opacity)` under Reduce Motion so nothing slides.
     ///
     /// - Parameters:
     ///   - reduceMotion: typically `@Environment(\.accessibilityReduceMotion)`.
@@ -89,6 +97,6 @@ extension View {
         role: Motion.Role = .base,
         value: some Equatable
     ) -> some View {
-        animation(reduceMotion ? nil : Motion.animation(for: role), value: value)
+        animation(reduceMotion ? Animation.easeOut(duration: Motion.fast) : Motion.animation(for: role), value: value)
     }
 }

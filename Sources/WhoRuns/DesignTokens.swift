@@ -54,6 +54,9 @@ enum DesignTokens {
     static let bodyFontSemibold = Font.system(size: TypeScale.body, weight: .semibold)
     /// 16pt heavy title — the panel header.
     static let titleFont = Font.system(size: TypeScale.title, weight: .heavy)
+    /// Size-specific tracking (apple-design skill §15): large text gets
+    /// negative letter-spacing; applied on the Text, since Font has no kerning.
+    static let titleKerning: CGFloat = -0.3
 
     // MARK: Semantic colours
 

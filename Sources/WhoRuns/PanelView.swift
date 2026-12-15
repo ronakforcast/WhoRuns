@@ -28,6 +28,7 @@ private enum PendingKill: Equatable {
 struct PanelView: View {
     @ObservedObject var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     @State private var searchText = ""
     @State private var sortBy: SortOrder = .memory
@@ -84,12 +85,12 @@ struct PanelView: View {
             }
             if pendingKill != nil {
                 confirmBar
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(barTransition)
             }
             if showResultBanner {
                 resultBar
                     .id(resultID)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(barTransition)
             }
         }
         .whoRunsAnimation(reduceMotion: reduceMotion, role: .fast, value: pendingKill)
@@ -124,6 +125,28 @@ struct PanelView: View {
 
     // MARK: - Inline confirm / result bars
 
+    /// Material arriving: slide + fade + slight scale (the apple-design skill:
+    /// "materialize, don't just fade"). Under Reduce Motion: a plain
+    /// opacity cross-fade — nothing slides.
+    private var barTransition: AnyTransition {
+        if reduceMotion { return .opacity }
+        return .move(edge: .bottom)
+            .combined(with: .opacity)
+            .combined(with: .scale(scale: 0.98))
+    }
+
+    /// Translucent material; goes solid when Reduce Transparency is on
+    /// (the apple-design skill §14: frostier surfaces, no blur).
+    private var barBackground: some View {
+        Group {
+            if reduceTransparency {
+                Rectangle().fill(.background)
+            } else {
+                Rectangle().fill(.ultraThinMaterial)
+            }
+        }
+    }
+
     private var confirmBar: some View {
         VStack(spacing: 0) {
             Divider()
@@ -150,7 +173,7 @@ struct PanelView: View {
             }
             .padding(.horizontal, DesignTokens.Spacing.md)
             .padding(.vertical, 10)
-            .background(.ultraThinMaterial)
+            .background(barBackground)
         }
     }
 
@@ -185,7 +208,7 @@ struct PanelView: View {
             }
             .padding(.horizontal, DesignTokens.Spacing.md)
             .padding(.vertical, 10)
-            .background(.ultraThinMaterial)
+            .background(barBackground)
         }
         .task {
             // Auto-dismiss after 6 seconds.
@@ -309,7 +332,7 @@ struct PanelView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("WhoRuns")
                         .font(DesignTokens.titleFont)
-                        .kerning(-0.2)
+                        .kerning(DesignTokens.titleKerning)
                     if let updated = model.lastUpdated {
                         Text("updated \(updated, style: .time)")
                             .font(.system(size: 10))

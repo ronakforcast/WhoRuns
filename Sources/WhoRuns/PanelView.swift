@@ -344,6 +344,7 @@ struct PanelView: View {
                 .help("Refresh process list and system stats")
             }
             ramDistribution
+            memoryBreakdown
         }
         .padding(12)
     }
@@ -389,6 +390,54 @@ struct PanelView: View {
                 }
                 Spacer()
                 Text("RAM by owner")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.tertiary)
+            }
+        }
+    }
+
+    /// Segmented bar splitting RAM the way Activity Monitor does:
+    /// apps / wired / compressed / cached / free, with tooltips.
+    private var memoryBreakdown: some View {
+        let s = model.stats
+        let total = max(s?.totalGB ?? model.totalRAM / 1024, 1)
+        let segments: [(name: String, gb: Double, color: Color, help: String)] = [
+            ("Apps", s?.ramAppsGB ?? 0, .accentColor,
+             "Apps: memory actively used by running apps and their work."),
+            ("Wired", s?.ramWiredGB ?? 0, .gray,
+             "Wired: locked kernel, drivers and system components. Can't be paged out."),
+            ("Compressed", s?.ramCompressedGB ?? 0, .orange,
+             "Compressed: inactive memory squeezed to avoid swapping."),
+            ("Cached", s?.ramCachedGB ?? 0, .green,
+             "Cached: recently used files macOS keeps in RAM to stay snappy. Released instantly when an app needs it — this is not lost memory."),
+            ("Free", s?.ramFreeGB ?? 0, Color.secondary.opacity(0.35),
+             "Free: truly unused memory. macOS keeps this small on purpose — unused RAM is wasted RAM.")
+        ]
+        return VStack(alignment: .leading, spacing: 4) {
+            GeometryReader { geo in
+                HStack(spacing: 1) {
+                    ForEach(segments.indices, id: \.self) { i in
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(segments[i].color)
+                            .frame(width: geo.size.width * (segments[i].gb / total))
+                            .help(segments[i].help)
+                    }
+                }
+            }
+            .frame(height: 6)
+            HStack(spacing: 10) {
+                ForEach(segments.indices, id: \.self) { i in
+                    HStack(spacing: 4) {
+                        Circle().fill(segments[i].color).frame(width: 6, height: 6)
+                        Text(segments[i].name + " " + String(format: "%.1f", segments[i].gb))
+                            .font(.system(size: 9))
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                    }
+                    .help(segments[i].help)
+                }
+                Spacer()
+                Text("Memory breakdown · GB")
                     .font(.system(size: 9))
                     .foregroundStyle(.tertiary)
             }

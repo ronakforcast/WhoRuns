@@ -27,6 +27,9 @@ private enum PendingKill: Equatable {
 /// Rows are Equatable so unchanged rows skip re-rendering entirely.
 struct PanelView: View {
     @ObservedObject var model: AppModel
+    /// Headless render mode (ImageRenderer): no ScrollView wrapper —
+    /// ScrollView renders blank offscreen.
+    var headless: Bool = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
@@ -59,6 +62,18 @@ struct PanelView: View {
         case apps = "Apps"
         case system = "System"
         var id: String { rawValue }
+    }
+
+    /// Headless-render support: seeds display state without relying on
+    /// onAppear/task lifecycle (ImageRenderer fires neither).
+    init(model: AppModel, query: String = "", pendingGroup: OwnerGroup? = nil, expanded: Set<String> = [], headless: Bool = false) {
+        self._model = ObservedObject(wrappedValue: model)
+        self.headless = headless
+        self._searchText = State(initialValue: query)
+        self._pendingKill = State(initialValue: pendingGroup.map { PendingKill.group($0) })
+        self._expandedOwners = State(initialValue: expanded)
+        self._displayedGroups = State(initialValue: Self.buildDisplayState(groups: model.groups, filter: .all, sortBy: .memory, query: query))
+        self._distEntries = State(initialValue: Self.buildDistEntries(groups: model.groups, totalRAM: model.totalRAM))
     }
 
     private static let palette: [Color] = [.blue, .purple, .teal, .orange, .pink, .indigo, .mint, .yellow]
@@ -270,20 +285,23 @@ struct PanelView: View {
     // MARK: - Display-state builder (the ONLY place grouping/filtering happens)
 
     private func rebuildDisplayed() {
-        let query = searchText.trimmingCharacters(in: .whitespaces).lowercased()
+        displayedGroups = Self.buildDisplayState(groups: model.groups, filter: filter, sortBy: sortBy, query: searchText)
+        distEntries = Self.buildDistEntries(groups: model.groups, totalRAM: model.totalRAM)
+    }
 
-        var source = model.groups
+    static func buildDisplayState(groups: [OwnerGroup], filter: ScopeFilter, sortBy: SortOrder, query rawQuery: String) -> [OwnerGroup] {
+        let query = rawQuery.trimmingCharacters(in: .whitespaces).lowercased()
+        var source = groups
         switch filter {
         case .all: break
         case .apps: source = source.filter { $0.name != "Apple" }
         case .system: source = source.filter { $0.name == "Apple" }
         }
-
         var result: [OwnerGroup] = []
         for group in source {
             var procs = group.procs
             if sortBy != .memory {
-                procs = sortedProcs(procs)
+                procs = sortedProcs(procs, by: sortBy)
             }
             if !query.isEmpty {
                 procs = procs.filter { matches($0, query: query) }
@@ -292,11 +310,10 @@ struct PanelView: View {
                 result.append(OwnerGroup(name: group.name, procs: procs))
             }
         }
-        displayedGroups = result
-        distEntries = buildDistEntries()
+        return result
     }
 
-    private func matches(_ proc: ProcInfo, query: String) -> Bool {
+    private static func matches(_ proc: ProcInfo, query: String) -> Bool {
         proc.name.lowercased().contains(query)
             || proc.path.lowercased().contains(query)
             || proc.owner.lowercased().contains(query)
@@ -304,11 +321,11 @@ struct PanelView: View {
             || String(proc.id) == query
     }
 
-    private func buildDistEntries() -> [DistEntry] {
-        let total = max(model.totalRAM, 1)
+    private static func buildDistEntries(groups: [OwnerGroup], totalRAM: Double) -> [DistEntry] {
+        let total = max(totalRAM, 1)
         var entries: [DistEntry] = []
         var restRAM: Double = 0
-        for (index, group) in model.groups.enumerated() {
+        for (index, group) in groups.enumerated() {
             if index < 7 {
                 let color: Color = group.name == "Apple" ? .gray : Self.palette[index % Self.palette.count]
                 entries.append(DistEntry(name: group.name, ram: group.totalRAM,
@@ -516,14 +533,26 @@ struct PanelView: View {
     // MARK: - Content
 
     private var contentList: some View {
-        ScrollView {
-            LazyVStack(spacing: DesignTokens.Spacing.md) {
-                ForEach(displayedGroups) { group in
-                    ownerCard(group)
-                }
+        Group {
+            if headless {
+                // ScrollView renders blank offscreen (ImageRenderer limitation).
+                listContent
+            } else {
+                ScrollView { listContent }
             }
-            .padding(DesignTokens.Spacing.md)
         }
+    }
+
+    /// Eager stack: rows are Equatable (skips re-rendering unchanged rows),
+    /// and eager rendering keeps headless captures complete and the app's
+    /// first frame correct.
+    private var listContent: some View {
+        VStack(spacing: DesignTokens.Spacing.md) {
+            ForEach(displayedGroups) { group in
+                ownerCard(group)
+            }
+        }
+        .padding(DesignTokens.Spacing.md)
     }
 
     private var loadingState: some View {
@@ -662,8 +691,8 @@ struct PanelView: View {
 
     // MARK: - Helpers
 
-    private func sortedProcs(_ procs: [ProcInfo]) -> [ProcInfo] {
-        switch sortBy {
+    private static func sortedProcs(_ procs: [ProcInfo], by order: SortOrder) -> [ProcInfo] {
+        switch order {
         case .memory:
             return procs
         case .cpu:

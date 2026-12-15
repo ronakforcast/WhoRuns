@@ -63,34 +63,45 @@ enum SystemStatsReader {
 
     private static func readMemory() -> MemorySplit? {
         guard let output = runProcess("/usr/bin/vm_stat", []) else { return nil }
-        // "Free size:            21924 pages =        342 MB"  -> values in "= X MB"
-        func gb(_ key: String) -> Double? {
+        // Format (macOS 26): "(page size of 16384 bytes)" then lines like
+        // "Pages free:      8383." — raw page counts, no MB conversion.
+        var pageSize: Double = 16384
+        for raw in output.split(separator: "\n") {
+            let comps = raw.split(separator: " ")
+            if let i = comps.firstIndex(of: "of"), comps.count > i + 1,
+               comps[i - 1] == "size", let ps = Double(comps[i + 1]) {
+                pageSize = ps
+            }
+        }
+        func pages(_ key: String) -> Double {
             for raw in output.split(separator: "\n") {
                 let line = String(raw)
-                if line.contains(key), let eq = line.range(of: "= ") {
-                    let parts = line[eq.upperBound...].split(separator: " ")
-                    guard let num = Double(parts.first ?? "") else { continue }
-                    let unit = parts.count > 1 ? String(parts[1]) : "bytes"
-                    switch unit {
-                    case "GB": return num
-                    case "MB": return num / 1024
-                    case "KB": return num / (1024 * 1024)
-                    default: return num / (1024 * 1024 * 1024)
-                    }
+                if line.hasPrefix(key),
+                   let token = line.split(separator: " ").last {
+                    let cleaned = token.trimmingCharacters(in: CharacterSet(charactersIn: "."))
+                    if let value = Double(cleaned) { return value }
                 }
             }
-            return nil
+            return 0
         }
-        guard let free = gb("Free size"),
-              let active = gb("Pages active"),
-              let wired = gb("Pages wired down"),
-              let compressed = gb("Pages occupied by compressor") else { return nil }
-        let speculative = gb("Pages speculative") ?? 0
-        let purgeable = gb("Pages purgeable") ?? 0
-        let inactive = gb("Pages inactive") ?? 0
-        // Cached/reclaimable: inactive + speculative + purgeable pages.
-        return MemorySplit(apps: active, wired: wired, compressed: compressed,
-                           cached: inactive + speculative + purgeable, free: free)
+        let gb: (Double) -> Double = { $0 * pageSize / (1024 * 1024 * 1024) }
+        let free = pages("Pages free")
+        let active = pages("Pages active")
+        let inactive = pages("Pages inactive")
+        let wired = pages("Pages wired down")
+        let compressed = pages("Pages occupied by compressor")
+        let fileBacked = pages("File-backed pages")
+        let speculative = pages("Pages speculative")
+        let purgeable = pages("Pages purgeable")
+        // Activity-Monitor-style split: apps = anonymous resident memory
+        // (active + inactive); cached = reclaimable file cache.
+        return MemorySplit(
+            apps: gb(active + inactive),
+            wired: gb(wired),
+            compressed: gb(compressed),
+            cached: gb(fileBacked + speculative + purgeable),
+            free: gb(free)
+        )
     }
 
     // MARK: - Process helper

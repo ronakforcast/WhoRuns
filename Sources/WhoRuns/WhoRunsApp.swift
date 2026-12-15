@@ -147,6 +147,61 @@ final class AppModel: ObservableObject {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)   // menu bar only, no Dock icon
+        // Headless render mode: WhoRuns --render-panel --out x.png [--query q]
+        // [--expand-first] [--confirm] — writes the panel as a PNG and exits.
+        if CommandLine.arguments.contains("--render-panel") {
+            PanelCapture.renderAndExit()
+        }
+    }
+}
+
+/// Renders the panel to a PNG without showing it — the stable, deterministic
+/// render environment for the visual design-review loop (no menu bar, no
+/// focus, no permissions involved).
+enum PanelCapture {
+    @MainActor
+    static func renderAndExit() {
+        let args = CommandLine.arguments
+        func value(_ flag: String) -> String? {
+            guard let i = args.firstIndex(of: flag), args.count > i + 1 else { return nil }
+            return args[i + 1]
+        }
+        guard let out = value("--out") else { FileHandle.standardError.write(Data("missing --out\n".utf8)); exit(1) }
+        let query = value("--query") ?? ""
+        let expandFirst = args.contains("--expand-first")
+        let confirm = args.contains("--confirm")
+
+        let model = AppModel()
+        let scanned = ProcScanner.scan()
+        model.procs = scanned
+        model.totalCPU = scanned.reduce(0) { $0 + $1.cpu }
+        model.totalRAM = scanned.reduce(0) { $0 + $1.rssMB }
+        model.groups = ProcScanner.groupByOwner(scanned)
+        model.lastUpdated = Date()
+        model.stats = SystemStatsReader.read()
+
+        var expanded: Set<String> = []
+        if expandFirst, let g = model.groups.first(where: { $0.name != "Apple" }) {
+            expanded = [g.name]
+        }
+        var pending: OwnerGroup?
+        if confirm, let g = model.groups.first(where: { $0.name != "Apple" }) {
+            pending = g
+        }
+
+        let panel = PanelView(model: model, query: query, pendingGroup: pending, expanded: expanded, headless: true)
+            .frame(width: 600)
+        let renderer = ImageRenderer(content: panel)
+        renderer.scale = 2
+        guard let image = renderer.nsImage,
+              let tiff = image.tiffRepresentation,
+              let rep = NSBitmapImageRep(data: tiff),
+              let png = rep.representation(using: .png, properties: [:]) else {
+            FileHandle.standardError.write(Data("render failed\n".utf8))
+            exit(2)
+        }
+        try? png.write(to: URL(fileURLWithPath: out))
+        exit(0)
     }
 }
 

@@ -27,6 +27,7 @@ private enum PendingKill: Equatable {
 /// Rows are Equatable so unchanged rows skip re-rendering entirely.
 struct PanelView: View {
     @ObservedObject var model: AppModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var searchText = ""
     @State private var sortBy: SortOrder = .memory
@@ -87,8 +88,8 @@ struct PanelView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.easeInOut(duration: 0.18), value: pendingKill)
-        .animation(.easeInOut(duration: 0.18), value: showResultBanner)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: pendingKill)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: showResultBanner)
         .onAppear {
             model.panelVisible = true
             rebuildDisplayed()
@@ -359,8 +360,8 @@ struct PanelView: View {
                 Text(label).font(.system(size: 8)).foregroundStyle(.tertiary)
             }
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 5)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
         .background(Capsule().fill(.quinary))
         .help("\(label): \(value)")
     }
@@ -455,6 +456,17 @@ struct PanelView: View {
                 TextField("Search name, path, owner, PID…", text: $searchText)
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
+                if !searchText.isEmpty {
+                    Button {
+                        searchText = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Clear search")
+                }
             }
             Picker("Scope", selection: $filter) {
                 ForEach(ScopeFilter.allCases) { f in Text(f.rawValue).tag(f) }
@@ -476,7 +488,7 @@ struct PanelView: View {
 
     private var contentList: some View {
         ScrollView {
-            LazyVStack(spacing: 8) {
+            LazyVStack(spacing: 12) {
                 ForEach(displayedGroups) { group in
                     ownerCard(group)
                 }
@@ -505,6 +517,12 @@ struct PanelView: View {
             Text("Try a different search or filter.")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
+            Button("Clear filters") {
+                searchText = ""
+                filter = .all
+            }
+            .controlSize(.small)
+            .buttonStyle(.borderedProminent)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding()
@@ -542,9 +560,9 @@ struct PanelView: View {
                 .buttonStyle(.borderless)
                 .help("Show processes")
             }
-            .padding(.horizontal, 10)
-            .padding(.top, 9)
-            .padding(.bottom, 7)
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
+            .padding(.bottom, 8)
             .contentShape(Rectangle())
             .onTapGesture { toggleExpanded(group) }
 
@@ -556,12 +574,16 @@ struct PanelView: View {
                 }
             }
             .frame(height: 3)
-            .padding(.horizontal, 10)
-            .padding(.bottom, isExpanded(group) ? 0 : 9)
+            .padding(.horizontal, 12)
+            .padding(.bottom, isExpanded(group) ? 0 : 8)
 
             if isExpanded(group) {
                 VStack(spacing: 0) {
-                    ForEach(group.procs) { proc in
+                    ForEach(Array(group.procs.enumerated()), id: \.element.id) { index, proc in
+                        if index > 0 {
+                            Divider().opacity(0.4)
+                                .padding(.leading, 12)
+                        }
                         ProcRowView(proc: proc,
                                     sig: model.status(for: proc)) { target in
                             withAnimation { pendingKill = .single(target) }
@@ -569,13 +591,13 @@ struct PanelView: View {
                         .equatable()
                     }
                 }
-                .padding(.top, 6)
-                .padding(.bottom, 6)
+                .padding(.top, 8)
+                .padding(.bottom, 8)
                 .transition(.opacity)
             }
         }
         .background(RoundedRectangle(cornerRadius: 12).fill(.quinary.opacity(0.55)))
-        .animation(.easeInOut(duration: 0.18), value: expandedOwners)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: expandedOwners)
     }
 
     @ViewBuilder
@@ -710,6 +732,7 @@ private struct ProcRowView: View, Equatable {
     let proc: ProcInfo
     let sig: SigStatus
     let onKill: (ProcInfo) -> Void
+    @State private var hovered = false
 
     static func == (lhs: ProcRowView, rhs: ProcRowView) -> Bool {
         lhs.proc == rhs.proc && lhs.sig == rhs.sig
@@ -720,28 +743,28 @@ private struct ProcRowView: View, Equatable {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
                     Text(proc.name)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 13, weight: .medium))
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Text("PID \(proc.id)")
-                        .font(.system(size: 9.5, design: .monospaced))
+                        .font(.system(size: 9, design: .monospaced))
                         .foregroundStyle(.tertiary)
                     Text(proc.user)
-                        .font(.system(size: 9.5))
+                        .font(.system(size: 9))
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
                     Spacer(minLength: 6)
                     Text(String(format: "%.1f%%", proc.cpu))
-                        .font(.system(size: 10.5, design: .monospaced))
+                        .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(cpuTint(proc.cpu))
                         .frame(width: 48, alignment: .trailing)
                     Text(formatMB(proc.rssMB))
-                        .font(.system(size: 10.5, design: .monospaced))
+                        .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(.secondary)
                         .frame(width: 56, alignment: .trailing)
                 }
                 Text(proc.path)
-                    .font(.system(size: 9, design: .monospaced))
+                    .font(.system(size: 10, design: .monospaced))
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -760,8 +783,13 @@ private struct ProcRowView: View, Equatable {
             .buttonStyle(.borderless)
             .help("Kill \(proc.name) (PID \(proc.id))")
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 3)
+        .background(
+            RoundedRectangle(cornerRadius: 6)
+                .fill(hovered ? Color.primary.opacity(0.06) : Color.clear)
+        )
+        .onHover { hovered = $0 }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
     }
 
     @ViewBuilder
@@ -769,20 +797,20 @@ private struct ProcRowView: View, Equatable {
         switch sig {
         case .apple:
             Text("Apple system binary")
-                .font(.system(size: 9.5))
+                .font(.system(size: 9))
                 .foregroundStyle(.tertiary)
         case .checking:
             Text("verifying signature…")
-                .font(.system(size: 9.5))
+                .font(.system(size: 9))
                 .italic()
                 .foregroundStyle(.tertiary)
         case .signed(let authority):
             Text("✓ \(prettyAuthority(authority))")
-                .font(.system(size: 9.5))
+                .font(.system(size: 9))
                 .foregroundStyle(.green)
         case .unsigned:
             Text("⚠ UNSIGNED")
-                .font(.system(size: 9.5, weight: .bold))
+                .font(.system(size: 9, weight: .bold))
                 .foregroundStyle(.red)
         }
     }
